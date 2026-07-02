@@ -1,9 +1,16 @@
 <?php
+/**
+ * Trang thanh toán — hỗ trợ khách vãng lai (guest checkout).
+ * Kỹ thuật: Transaction (ACID), row locking (FOR UPDATE), regex validate, cookie lưu địa chỉ.
+ */
 require_once __DIR__ . '/config/app.php';
+
 
 $pageTitle = 'Thanh toán nhanh';
 $cartItems = getCartItems($pdo);
 $cartTotal = getCartTotal($pdo);
+$shippingFee = getShippingFee($cartTotal);
+$grandTotal = getGrandTotal($cartTotal);
 $error = '';
 
 if (empty($cartItems)) {
@@ -26,9 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$name || !$phone || !$address) {
             $error = 'Vui lòng điền đầy đủ thông tin giao hàng để chúng tôi gửi hàng đến bạn.';
         } elseif (!preg_match('/^(0|\+84)[0-9]{9,10}$/', preg_replace('/\s+/', '', $phone))) {
+            // Validate số điện thoại VN bằng biểu thức chính quy (regex)
             $error = 'Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.';
         } else {
             try {
+                // Bắt đầu transaction — đảm bảo tạo đơn + trừ kho + xóa giỏ cùng thành công hoặc rollback
                 $pdo->beginTransaction();
 
                 $freshItems = getCartItems($pdo);
@@ -38,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $total = 0;
                 foreach ($freshItems as $item) {
+                    // FOR UPDATE: khóa dòng sản phẩm tránh 2 đơn cùng mua hết kho (race condition)
                     $lock = $pdo->prepare('SELECT stock, name, price, sale_price FROM products WHERE id = ? FOR UPDATE');
                     $lock->execute([$item['id']]);
                     $product = $lock->fetch();
@@ -50,7 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $total += $unitPrice * $item['quantity'];
                 }
 
-                // Lưu đơn hàng (user_id sẽ là NULL nếu chưa đăng nhập)
+                $total += getShippingFee($total);
+
+                // Lưu đơn hàng — user_id = NULL nếu khách chưa đăng nhập (guest checkout)
                 $userId = currentUserId();
                 $orderStmt = $pdo->prepare('
                     INSERT INTO orders (user_id, total, status, shipping_name, shipping_phone, shipping_address)
@@ -66,9 +78,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $unitPrice = getEffectivePrice($product);
 
                     $pdo->prepare('
-                        INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
-                        VALUES (?, ?, ?, ?, ?)
-                    ')->execute([$orderId, $item['id'], $product['name'], $unitPrice, $item['quantity']]);
+                        INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, size)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ')->execute([$orderId, $item['id'], $product['name'], $unitPrice, $item['quantity'], normalizeCartSize($item['size'] ?? '')]);
 
                     $pdo->prepare('UPDATE products SET stock = stock - ? WHERE id = ?')
                         ->execute([$item['quantity'], $item['id']]);
@@ -117,19 +129,19 @@ include __DIR__ . '/includes/header.php';
                     <label class="form-label" for="shipping_name">Họ và tên</label>
                     <input type="text" id="shipping_name" name="shipping_name" class="form-input" required
                            value="<?= e($saved_name) ?>" placeholder="Nguyễn Văn A">
-                </div]
+                </div>
                 <div class="form-group">
                     <label class="form-label" for="shipping_phone">Số điện thoại</label>
                     <input type="tel" id="shipping_phone" name="shipping_phone" class="form-input" required
                            value="<?= e($saved_phone) ?>" placeholder="0912345678">
-                </div]
+                </div>
                 <div class="form-group">
                     <label class="form-label" for="shipping_address">Địa chỉ giao hàng</label>
                     <textarea id="shipping_address" name="shipping_address" class="form-input" rows="3" required
                               style="height:auto;padding:12px;"><?= e($saved_address) ?></textarea>
-                </div]
+                </div>
 
-                <div class="payment-method-box" style="background: var(--color-bg-light); padding: var(--space-4); border-radius: 8px; margin-bottom: var(--space-6); border-left: 4px solid var(--color-primary);">
+                <div class="payment-method-box" style="background: var(--color-light-gray); padding: var(--space-4); border-radius: 8px; margin-bottom: var(--space-6); border-left: 4px solid var(--color-teal);">
                     <strong style="display:block; margin-bottom: 4px;">Phương thức thanh toán:</strong>
                     <span class="text-muted">Thanh toán khi nhận hàng (COD) - An toàn và tiện lợi.</span>
                 </div>
@@ -144,20 +156,38 @@ include __DIR__ . '/includes/header.php';
                 <div class="summary-items">
                     <?php foreach ($cartItems as $item): ?>
                         <div class="cart-summary__row" style="font-size: var(--font-size-body); margin-bottom: 8px;">
-                            <span><?= e($item['name']) ?> <small>x <?= (int) $item['quantity'] ?></small></span>
+                            <span>
+                                <?= e($item['name']) ?>
+                                <?php if (!empty($item['size'])): ?>
+                                    <small>(Size: <?= e($item['size']) ?>)</small>
+                                <?php endif; ?>
+                                <small>x <?= (int) $item['quantity'] ?></small>
+                            </span>
                             <span style="font-weight: 500;"><?= formatPrice(getEffectivePrice($item) * $item['quantity']) ?></span>
-                        </div
+                        </div>
                     <?php endforeach; ?>
                 </div>
                 <hr style="border: 0; border-top: 1px solid #eee; margin: var(--space-4) 0;">
+                <div class="cart-summary__row">
+                    <span>Tạm tính</span>
+                    <span><?= formatPrice($cartTotal) ?></span>
+                </div>
+                <div class="cart-summary__row">
+                    <span>Phí vận chuyển</span>
+                    <span><?= e(formatShippingFeeLabel($cartTotal)) ?></span>
+                </div>
+                <?php if ($shippingFee > 0): ?>
+                    <p class="text-muted" style="font-size:var(--font-size-label);margin:-4px 0 var(--space-3);">
+                        Miễn phí ship cho đơn từ <?= formatPrice(FREE_SHIPPING_MINIMUM) ?>
+                    </p>
+                <?php endif; ?>
                 <div class="cart-summary__total flex-between" style="font-size: var(--font-size-h4); font-weight: bold;">
                     <span>Tổng cộng</span>
-                    <span style="color: var(--color-primary);"><?= formatPrice($cartTotal) ?></span>
-                </div
+                    <span style="color: var(--color-teal);"><?= formatPrice($grandTotal) ?></span>
+                </div>
             </aside>
-        </div
-    </div
+        </div>
+    </div>
 </section>
 
-<script src="<?= assetUrl('assets/js/checkout.js') ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

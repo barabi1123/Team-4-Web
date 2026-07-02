@@ -1,19 +1,36 @@
 <?php
+/**
+ * Logic giỏ hàng — hỗ trợ cả user đăng nhập (MySQL) và khách vãng lai (session).
+ * Kỹ thuật: Dual storage, JOIN query, LEFT JOIN dọn giỏ hàng lỗi thời.
+ */
 
-function getGuestCart(): array
+function normalizeGuestCart(array $cart): array
 {
-    // Try to get from session first
-    if (isset($_SESSION['guest_cart']) && is_array($_SESSION['guest_cart'])) {
-        return $_SESSION['guest_cart'];
+    $normalized = [];
+
+    foreach ($cart as $key => $quantity) {
+        $quantity = (int) $quantity;
+        if ($quantity < 1) {
+            continue;
+        }
+
+        [$productId, $size] = parseGuestCartKey((string) $key);
+        if ($productId < 1) {
+            continue;
+        }
+
+        $cartKey = guestCartKey($productId, $size);
+        $normalized[$cartKey] = ($normalized[$cartKey] ?? 0) + $quantity;
     }
 
-    // Try to get from cookie
-    if (isset($_COOKIE['guest_cart'])) {
-        $cart = json_decode($_COOKIE['guest_cart'], true);
-        if (is_array($cart)) {
-            $_SESSION['guest_cart'] = $cart;
-            return $cart;
-        }
+    return $normalized;
+}
+
+// Giỏ khách: lưu trong $_SESSION['guest_cart']
+function getGuestCart(): array
+{
+    if (isset($_SESSION['guest_cart']) && is_array($_SESSION['guest_cart'])) {
+        return normalizeGuestCart($_SESSION['guest_cart']);
     }
 
     $_SESSION['guest_cart'] = [];
@@ -22,32 +39,59 @@ function getGuestCart(): array
 
 function saveGuestCart(array $cart): void
 {
-    $_SESSION['guest_cart'] = $cart;
-    // Save to cookie for 30 days
-    setcookie('guest_cart', json_encode($cart), time() + (86400 * 30), '/');
+    $_SESSION['guest_cart'] = normalizeGuestCart($cart);
+}
+
+// Xóa sản phẩm đã ẩn/xóa khỏi giỏ (LEFT JOIN kiểm tra product còn active)
+function pruneCart(PDO $pdo): void
+{
+    if (isLoggedIn()) {
+        $pdo->prepare('
+            DELETE ci FROM cart_items ci
+            LEFT JOIN products p ON p.id = ci.product_id AND p.is_active = 1
+            WHERE ci.user_id = ? AND p.id IS NULL
+        ')->execute([currentUserId()]);
+
+        return;
+    }
+
+    $cart = getGuestCart();
+    $changed = false;
+
+    foreach (array_keys($cart) as $key) {
+        [$productId] = parseGuestCartKey((string) $key);
+        $stmt = $pdo->prepare('SELECT id FROM products WHERE id = ? AND is_active = 1');
+        $stmt->execute([$productId]);
+
+        if (!$stmt->fetch()) {
+            unset($cart[$key]);
+            $changed = true;
+        }
+    }
+
+    if ($changed) {
+        saveGuestCart($cart);
+    }
 }
 
 function getCartCount(PDO $pdo): int
 {
+    pruneCart($pdo);
+
     $total = 0;
-
-    if (isLoggedIn()) {
-        $stmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE user_id = ?');
-        $stmt->execute([currentUserId()]);
-        return (int) $stmt->fetchColumn();
+    foreach (getCartItems($pdo) as $item) {
+        $total += (int) $item['quantity'];
     }
 
-    foreach (getGuestCart() as $qty) {
-        $total += (int) $qty;
-    }
     return $total;
 }
 
+// User đăng nhập: JOIN cart_items + products | Khách: đọc từ session rồi query từng SP
 function getCartItems(PDO $pdo): array
 {
     if (isLoggedIn()) {
         $stmt = $pdo->prepare('
-            SELECT ci.id AS cart_id, ci.quantity, p.*
+            SELECT ci.id AS cart_id, ci.quantity, ci.size, p.*
             FROM cart_items ci
             JOIN products p ON p.id = ci.product_id
             WHERE ci.user_id = ? AND p.is_active = 1
@@ -57,72 +101,85 @@ function getCartItems(PDO $pdo): array
     }
 
     $items = [];
-    foreach (getGuestCart() as $productId => $quantity) {
+    foreach (getGuestCart() as $key => $quantity) {
+        [$productId, $size] = parseGuestCartKey((string) $key);
         $stmt = $pdo->prepare('SELECT * FROM products WHERE id = ? AND is_active = 1');
-        $stmt->execute([(int) $productId]);
+        $stmt->execute([$productId]);
         $product = $stmt->fetch();
+
         if ($product) {
-            $product['cart_id'] = (int) $productId;
+            $product['cart_id'] = guestCartKey($productId, $size);
+            $product['size'] = $size;
             $product['quantity'] = (int) $quantity;
             $items[] = $product;
         }
     }
+
     return $items;
 }
 
-function addToCart(PDO $pdo, int $productId, int $quantity = 1): void
+// Upsert: nếu SP+size đã có thì cộng dồn số lượng, chưa có thì INSERT
+function addToCart(PDO $pdo, int $productId, int $quantity = 1, string $size = ''): void
 {
     $quantity = max(1, $quantity);
+    $size = normalizeCartSize($size);
 
     if (isLoggedIn()) {
         $userId = currentUserId();
-        $stmt = $pdo->prepare('SELECT id, quantity FROM cart_items WHERE user_id = ? AND product_id = ?');
-        $stmt->execute([$userId, $productId]);
+        $stmt = $pdo->prepare('SELECT id, quantity FROM cart_items WHERE user_id = ? AND product_id = ? AND size = ?');
+        $stmt->execute([$userId, $productId, $size]);
         $existing = $stmt->fetch();
 
         if ($existing) {
             $pdo->prepare('UPDATE cart_items SET quantity = ? WHERE id = ?')
                 ->execute([$existing['quantity'] + $quantity, $existing['id']]);
         } else {
-            $pdo->prepare('INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)')
-                ->execute([$userId, $productId, $quantity]);
+            $pdo->prepare('INSERT INTO cart_items (user_id, product_id, size, quantity) VALUES (?, ?, ?, ?)')
+                ->execute([$userId, $productId, $size, $quantity]);
         }
+
         return;
     }
 
     $cart = getGuestCart();
-    $cart[$productId] = ($cart[$productId] ?? 0) + $quantity;
+    $cartKey = guestCartKey($productId, $size);
+    $cart[$cartKey] = ($cart[$cartKey] ?? 0) + $quantity;
     saveGuestCart($cart);
 }
 
-function updateCartItem(PDO $pdo, int $productId, int $quantity): void
+function updateCartItem(PDO $pdo, int $productId, int $quantity, string $size = ''): void
 {
+    $size = normalizeCartSize($size);
+
     if ($quantity < 1) {
-        removeFromCart($pdo, $productId);
+        removeFromCart($pdo, $productId, $size);
         return;
     }
 
     if (isLoggedIn()) {
-        $pdo->prepare('UPDATE cart_items SET quantity = ? WHERE user_id = ? AND product_id = ?')
-            ->execute([$quantity, currentUserId(), $productId]);
+        $pdo->prepare('UPDATE cart_items SET quantity = ? WHERE user_id = ? AND product_id = ? AND size = ?')
+            ->execute([$quantity, currentUserId(), $productId, $size]);
         return;
     }
 
     $cart = getGuestCart();
-    $cart[$productId] = $quantity;
+    $cartKey = guestCartKey($productId, $size);
+    $cart[$cartKey] = $quantity;
     saveGuestCart($cart);
 }
 
-function removeFromCart(PDO $pdo, int $productId): void
+function removeFromCart(PDO $pdo, int $productId, string $size = ''): void
 {
+    $size = normalizeCartSize($size);
+
     if (isLoggedIn()) {
-        $pdo->prepare('DELETE FROM cart_items WHERE user_id = ? AND product_id = ?')
-            ->execute([currentUserId(), $productId]);
+        $pdo->prepare('DELETE FROM cart_items WHERE user_id = ? AND product_id = ? AND size = ?')
+            ->execute([currentUserId(), $productId, $size]);
         return;
     }
 
     $cart = getGuestCart();
-    unset($cart[$productId]);
+    unset($cart[guestCartKey($productId, $size)]);
     saveGuestCart($cart);
 }
 
@@ -131,8 +188,22 @@ function clearCart(PDO $pdo): void
     if (isLoggedIn()) {
         $pdo->prepare('DELETE FROM cart_items WHERE user_id = ?')->execute([currentUserId()]);
     }
+
     $_SESSION['guest_cart'] = [];
-    setcookie('guest_cart', '', time() - 3600, '/');
+}
+
+function getCartItemQuantity(PDO $pdo, int $productId, string $size = ''): int
+{
+    $size = normalizeCartSize($size);
+
+    if (isLoggedIn()) {
+        $stmt = $pdo->prepare('SELECT quantity FROM cart_items WHERE user_id = ? AND product_id = ? AND size = ?');
+        $stmt->execute([currentUserId(), $productId, $size]);
+        return (int) ($stmt->fetchColumn() ?: 0);
+    }
+
+    $cart = getGuestCart();
+    return (int) ($cart[guestCartKey($productId, $size)] ?? 0);
 }
 
 function getCartTotal(PDO $pdo): float
@@ -141,5 +212,35 @@ function getCartTotal(PDO $pdo): float
     foreach (getCartItems($pdo) as $item) {
         $total += getEffectivePrice($item) * $item['quantity'];
     }
+
     return $total;
+}
+
+function getShippingFee(float $subtotal): float
+{
+    return $subtotal >= FREE_SHIPPING_MINIMUM ? 0.0 : (float) SHIPPING_FEE;
+}
+
+function getGrandTotal(float $subtotal): float
+{
+    return $subtotal + getShippingFee($subtotal);
+}
+
+function formatShippingFeeLabel(float $subtotal): string
+{
+    $fee = getShippingFee($subtotal);
+    return $fee === 0.0 ? 'Miễn phí' : formatPrice($fee);
+}
+
+function cartTotalsPayload(PDO $pdo): array
+{
+    $subtotal = getCartTotal($pdo);
+    $shippingFee = getShippingFee($subtotal);
+
+    return [
+        'cart_total' => $subtotal,
+        'shipping_fee' => $shippingFee,
+        'grand_total' => $subtotal + $shippingFee,
+        'shipping_label' => formatShippingFeeLabel($subtotal),
+    ];
 }

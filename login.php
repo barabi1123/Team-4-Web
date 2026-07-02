@@ -1,5 +1,7 @@
 <?php
+// Trang đăng nhập.
 require_once __DIR__ . '/config/app.php';
+
 
 $pageTitle = 'Đăng nhập';
 $error = '';
@@ -19,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$email]);
         $user = $stmt->fetch();
 
-        if ($user && password_verify($password, $user['password_hash'])) {
+        if ($user && $password === $user['password']) {
             loginUser($user);
             mergeGuestCartToUser($pdo, (int) $user['id']);
 

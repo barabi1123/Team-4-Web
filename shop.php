@@ -1,5 +1,7 @@
 <?php
+//Trang cửa hàng — lọc theo danh mục, tìm kiếm, phân trang.
 require_once __DIR__ . '/config/app.php';
+
 require_once __DIR__ . '/includes/product-card.php';
 
 $pageTitle = 'Cửa hàng';

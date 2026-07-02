@@ -24,7 +24,7 @@ include __DIR__ . '/includes/header.php';
         <div class="order-success__icon">✓</div>
         <h1 class="h2">Đặt hàng thành công!</h1>
         <p class="text-muted" style="margin-bottom: var(--space-5);">
-            Cảm ơn bạn đã mua sắm tại <?= e(APP_NAME) ?>. Mã đơn hàng của bạn là: <strong style="color: var(--color-primary); font-size: 1.2rem;">#<?= (int) $order['id'] ?></strong>
+            Cảm ơn bạn đã mua sắm tại <?= e(APP_NAME) ?>. Mã đơn hàng của bạn là: <strong style="color: var(--color-teal); font-size: 1.2rem;">#<?= (int) $order['id'] ?></strong>
         </p>
 
         <div class="order-card" style="text-align:left;margin-bottom:var(--space-8);">
@@ -38,7 +38,13 @@ include __DIR__ . '/includes/header.php';
             <div style="padding-top: var(--space-4); border-top: 1px dashed #ddd;">
                 <?php foreach ($items as $item): ?>
                     <div class="cart-summary__row" style="font-size:var(--font-size-body); display:flex; justify-content:space-between; margin-bottom: 8px;">
-                        <span><?= e($item['product_name']) ?> × <?= (int) $item['quantity'] ?></span>
+                        <span>
+                            <?= e($item['product_name']) ?>
+                            <?php if (!empty($item['size'])): ?>
+                                <small>(Size: <?= e($item['size']) ?>)</small>
+                            <?php endif; ?>
+                            × <?= (int) $item['quantity'] ?>
+                        </span>
                         <span><?= formatPrice((float) $item['unit_price'] * $item['quantity']) ?></span>
                     </div>
                 <?php endforeach; ?>
@@ -51,7 +57,7 @@ include __DIR__ . '/includes/header.php';
         </div>
 
         <?php if (!isLoggedIn()): ?>
-            <div class="guest-promo" style="background: var(--color-bg-light); padding: var(--space-6); border-radius: 12px; margin-bottom: var(--space-8); text-align: center; border: 1px solid #eee;">
+            <div class="guest-promo" style="background: var(--color-light-gray); padding: var(--space-6); border-radius: 12px; margin-bottom: var(--space-8); text-align: center; border: 1px solid #eee;">
                 <h3 class="h4" style="margin-bottom: 8px;">Quản lý đơn hàng dễ dàng hơn!</h3>
                 <p class="text-muted" style="margin-bottom: var(--space-4);">Tạo tài khoản ngay bây giờ để theo dõi trạng thái đơn hàng và nhận ưu đãi cho lần mua sau.</p>
                 <a href="<?= BASE_URL ?>/register.php" class="btn btn-primary">Đăng ký tài khoản nhanh</a>
@@ -64,7 +70,7 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
             <a href="<?= BASE_URL ?>/shop.php" class="btn btn-outline">Tiếp tục mua sắm</a>
         </div>
-    </div
+    </div>
 </section>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

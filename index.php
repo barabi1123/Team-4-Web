@@ -1,5 +1,10 @@
 <?php
+/**
+ * Trang chủ — hiển thị banner và sản phẩm nổi bật.
+ * Kỹ thuật: SQL JOIN lấy SP kèm tên danh mục, LIMIT phân trang đơn giản.
+ */
 require_once __DIR__ . '/config/app.php';
+
 require_once __DIR__ . '/includes/product-card.php';
 
 $pageTitle = 'Trang chủ';
@@ -17,20 +22,29 @@ include __DIR__ . '/includes/header.php';
 ?>
 
 <section class="hero">
-    <div class="container">
+    <div class="hero__media">
+        <img
+            src="<?= assetUrl('assets/images/banner.jpg') ?>"
+            alt="Bộ sưu tập thời trang premium"
+            class="hero__image"
+            loading="eager"
+        >
+        <span class="hero__tag hero__tag--cover">Happy Week</span>
+    </div>
+
+    <div class="container hero__inner">
         <div class="hero__content">
-            <span class="hero__tag">Happy Week</span>
             <h1 class="hero__title">Giảm đến <span>50%</span> — Bộ sưu tập mùa mới</h1>
             <p class="hero__desc">Khám phá thời trang premium với thiết kế hiện đại, chất liệu cao cấp. Ưu đãi có hạn — đừng bỏ lỡ!</p>
             <div class="hero__actions">
                 <a href="<?= BASE_URL ?>/shop.php" class="btn btn-primary">Mua ngay</a>
-                <a href="<?= BASE_URL ?>/shop.php?category=bo-suu-tap-moi" class="btn btn-outline">Bộ sưu tập mới</a>
+                <a href="<?= BASE_URL ?>/shop.php?category=bo-suu-tap-moi" class="btn btn-outline btn-outline--light">Bộ sưu tập mới</a>
             </div>
         </div>
     </div>
 </section>
 
-<section class="section">
+<section class="section section--promo">
     <div class="container">
         <h2 class="section-title h2">Ưu đãi đặc biệt</h2>
         <div class="grid grid--vouchers">

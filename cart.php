@@ -1,9 +1,14 @@
 <?php
+/**
+ * Trang giỏ hàng — hiển thị SP và form cập nhật/xóa (POST → cart-action.php).
+ */
 require_once __DIR__ . '/config/app.php';
 
 $pageTitle = 'Giỏ hàng';
 $cartItems = getCartItems($pdo);
 $cartTotal = getCartTotal($pdo);
+$shippingFee = getShippingFee($cartTotal);
+$grandTotal = getGrandTotal($cartTotal);
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -20,10 +25,11 @@ include __DIR__ . '/includes/header.php';
         <?php else: ?>
             <div class="cart-layout">
                 <div class="table-wrap">
-                    <table class="table" id="cart-table">
+                    <table class="table">
                         <thead>
                             <tr>
                                 <th>Sản phẩm</th>
+                                <th>Size</th>
                                 <th>Đơn giá</th>
                                 <th>Số lượng</th>
                                 <th>Tổng</th>
@@ -32,25 +38,61 @@ include __DIR__ . '/includes/header.php';
                         </thead>
                         <tbody>
                             <?php foreach ($cartItems as $item): ?>
-                                <?php $lineTotal = getEffectivePrice($item) * $item['quantity']; ?>
-                                <tr data-product-id="<?= (int) $item['id'] ?>">
+                                <?php
+                                $lineTotal = getEffectivePrice($item) * $item['quantity'];
+                                $itemSize = normalizeCartSize($item['size'] ?? '');
+                                $itemQty = (int) $item['quantity'];
+                                ?>
+                                <tr>
                                     <td>
                                         <div style="display:flex;align-items:center;gap:12px;">
                                             <img src="<?= e(productImageUrl($item['image'])) ?>" alt="" class="table__img">
                                             <a href="<?= BASE_URL ?>/product.php?slug=<?= e($item['slug']) ?>"><?= e($item['name']) ?></a>
                                         </div>
                                     </td>
-                                    <td class="item-price"><?= formatPrice(getEffectivePrice($item)) ?></td>
+                                    <td><?= e(formatSizeLabel($itemSize)) ?></td>
+                                    <td><?= formatPrice(getEffectivePrice($item)) ?></td>
                                     <td>
                                         <div class="qty-control">
-                                            <button type="button" class="cart-qty-minus" aria-label="Giảm">−</button>
-                                            <input type="number" class="cart-qty-input" value="<?= (int) $item['quantity'] ?>" min="1" max="<?= (int) $item['stock'] ?>">
-                                            <button type="button" class="cart-qty-plus" aria-label="Tăng">+</button>
+                                            <form method="POST" action="<?= BASE_URL ?>/cart-action.php">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="update">
+                                                <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>">
+                                                <input type="hidden" name="size" value="<?= e($itemSize) ?>">
+                                                <input type="hidden" name="redirect" value="<?= BASE_URL ?>/cart.php">
+                                                <input type="hidden" name="quantity" value="<?= max(0, $itemQty - 1) ?>">
+                                                <button type="submit" class="cart-qty-minus" aria-label="Giảm">−</button>
+                                            </form>
+                                            <form method="POST" action="<?= BASE_URL ?>/cart-action.php" id="cart-qty-form-<?= (int) $item['id'] ?>-<?= e($itemSize) ?>">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="update">
+                                                <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>">
+                                                <input type="hidden" name="size" value="<?= e($itemSize) ?>">
+                                                <input type="hidden" name="redirect" value="<?= BASE_URL ?>/cart.php">
+                                                <input type="number" class="cart-qty-input" name="quantity" value="<?= $itemQty ?>" min="1" max="<?= (int) $item['stock'] ?>" aria-label="Số lượng">
+                                                <button type="submit" class="cart-qty-update" aria-label="Cập nhật">✓</button>
+                                            </form>
+                                            <form method="POST" action="<?= BASE_URL ?>/cart-action.php">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="update">
+                                                <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>">
+                                                <input type="hidden" name="size" value="<?= e($itemSize) ?>">
+                                                <input type="hidden" name="redirect" value="<?= BASE_URL ?>/cart.php">
+                                                <input type="hidden" name="quantity" value="<?= min((int) $item['stock'], $itemQty + 1) ?>">
+                                                <button type="submit" class="cart-qty-plus" aria-label="Tăng">+</button>
+                                            </form>
                                         </div>
                                     </td>
-                                    <td class="item-total"><?= formatPrice($lineTotal) ?></td>
+                                    <td><?= formatPrice($lineTotal) ?></td>
                                     <td>
-                                        <button type="button" class="btn btn-ghost cart-remove" aria-label="Xóa">✕</button>
+                                        <form method="POST" action="<?= BASE_URL ?>/cart-action.php">
+                                            <?= csrfField() ?>
+                                            <input type="hidden" name="action" value="remove">
+                                            <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>">
+                                            <input type="hidden" name="size" value="<?= e($itemSize) ?>">
+                                            <input type="hidden" name="redirect" value="<?= BASE_URL ?>/cart.php">
+                                            <button type="submit" class="btn btn-ghost cart-remove" aria-label="Xóa">✕</button>
+                                        </form>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -66,11 +108,16 @@ include __DIR__ . '/includes/header.php';
                     </div>
                     <div class="cart-summary__row">
                         <span>Phí vận chuyển</span>
-                        <span>Miễn phí</span>
+                        <span id="cart-shipping"><?= e(formatShippingFeeLabel($cartTotal)) ?></span>
                     </div>
+                    <?php if ($shippingFee > 0): ?>
+                        <p class="text-muted" style="font-size:var(--font-size-label);margin:-4px 0 var(--space-3);">
+                            Miễn phí ship cho đơn từ <?= formatPrice(FREE_SHIPPING_MINIMUM) ?>
+                        </p>
+                    <?php endif; ?>
                     <div class="cart-summary__total flex-between">
                         <span>Tổng cộng</span>
-                        <span id="cart-total"><?= formatPrice($cartTotal) ?></span>
+                        <span id="cart-total"><?= formatPrice($grandTotal) ?></span>
                     </div>
                     <a href="<?= BASE_URL ?>/checkout.php" class="btn btn-primary btn-block">Thanh toán ngay</a>
                     <a href="<?= BASE_URL ?>/shop.php" class="btn btn-outline btn-block" style="margin-top: var(--space-3);">Tiếp tục mua sắm</a>

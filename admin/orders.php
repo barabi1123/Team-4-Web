@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['order_id'], $_POST['s
         $status = $_POST['status'];
         if (in_array($status, $validStatuses, true)) {
             $pdo->prepare('UPDATE orders SET status = ? WHERE id = ?')->execute([$status, $orderId]);
-            $message = 'Đã cập nhật trạng thái đơn hàng #' . $orderId;
+            $message = 'Đã cập nhật trạng thái đơn hhàng #' . $orderId;
         }
     }
 }
@@ -25,7 +25,7 @@ $orders = $pdo->query('
     SELECT o.*, u.full_name, u.email,
            (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS item_count
     FROM orders o
-    JOIN users u ON u.id = o.user_id
+    LEFT JOIN users u ON u.id = o.user_id
     ORDER BY o.created_at DESC
 ')->fetchAll();
 
@@ -33,7 +33,7 @@ $viewId = (int) ($_GET['view'] ?? 0);
 $viewOrder = null;
 $viewItems = [];
 if ($viewId) {
-    $stmt = $pdo->prepare('SELECT o.*, u.full_name, u.email FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?');
+    $stmt = $pdo->prepare('SELECT o.*, u.full_name, u.email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?');
     $stmt->execute([$viewId]);
     $viewOrder = $stmt->fetch();
     if ($viewOrder) {
@@ -54,7 +54,7 @@ include __DIR__ . '/includes/admin-header.php';
 <?php if ($viewOrder): ?>
 <div class="admin-card">
     <h2>Chi tiết đơn #<?= (int) $viewOrder['id'] ?></h2>
-    <p><strong>Khách hàng:</strong> <?= e($viewOrder['full_name']) ?> (<?= e($viewOrder['email']) ?>)</p>
+    <p><strong>Khách hàng:</strong> <?= e(orderCustomerName($viewOrder)) ?> (<?= e(orderCustomerEmail($viewOrder)) ?>)</p>
     <p><strong>Giao hàng:</strong> <?= e($viewOrder['shipping_name']) ?> — <?= e($viewOrder['shipping_phone']) ?></p>
     <p><strong>Địa chỉ:</strong> <?= e($viewOrder['shipping_address']) ?></p>
     <p><strong>Ngày đặt:</strong> <?= date('d/m/Y H:i', strtotime($viewOrder['created_at'])) ?></p>
@@ -62,12 +62,13 @@ include __DIR__ . '/includes/admin-header.php';
     <div class="table-wrap" style="margin: var(--space-4) 0;">
         <table class="table">
             <thead>
-                <tr><th>Sản phẩm</th><th>Đơn giá</th><th>SL</th><th>Tổng</th></tr>
+                <tr><th>Sản phẩm</th><th>Size</th><th>Đơn giá</th><th>SL</th><th>Tổng</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($viewItems as $item): ?>
                     <tr>
                         <td><?= e($item['product_name']) ?></td>
+                        <td><?= e(formatSizeLabel(normalizeCartSize($item['size'] ?? ''))) ?></td>
                         <td><?= formatPrice((float) $item['unit_price']) ?></td>
                         <td><?= (int) $item['quantity'] ?></td>
                         <td><?= formatPrice((float) $item['unit_price'] * $item['quantity']) ?></td>
@@ -112,7 +113,7 @@ include __DIR__ . '/includes/admin-header.php';
                 <?php foreach ($orders as $order): ?>
                     <tr>
                         <td>#<?= (int) $order['id'] ?></td>
-                        <td><?= e($order['full_name']) ?></td>
+                        <td><?= e(orderCustomerName($order)) ?></td>
                         <td><?= (int) $order['item_count'] ?></td>
                         <td><?= formatPrice((float) $order['total']) ?></td>
                         <td><span class="badge badge-status badge-status--<?= e($order['status']) ?>"><?= e(orderStatusLabel($order['status'])) ?></span></td>

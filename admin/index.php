@@ -11,7 +11,7 @@ $totalRevenue = (float) $pdo->query("SELECT COALESCE(SUM(total), 0) FROM orders 
 $recentOrders = $pdo->query('
     SELECT o.*, u.full_name, u.email
     FROM orders o
-    JOIN users u ON u.id = o.user_id
+    LEFT JOIN users u ON u.id = o.user_id
     ORDER BY o.created_at DESC
     LIMIT 5
 ')->fetchAll();
@@ -56,7 +56,7 @@ include __DIR__ . '/includes/admin-header.php';
                     <?php foreach ($recentOrders as $order): ?>
                         <tr>
                             <td>#<?= (int) $order['id'] ?></td>
-                            <td><?= e($order['full_name']) ?></td>
+                            <td><?= e(orderCustomerName($order)) ?></td>
                             <td><?= formatPrice((float) $order['total']) ?></td>
                             <td><span class="badge badge-status"><?= e(orderStatusLabel($order['status'])) ?></span></td>
                             <td><?= date('d/m/Y H:i', strtotime($order['created_at'])) ?></td>

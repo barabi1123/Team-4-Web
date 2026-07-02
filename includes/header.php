@@ -1,4 +1,5 @@
 <?php
+// Header chung — navigation, giỏ hàng, menu mobile (CSS checkbox, không JS).
 if (!isset($pageTitle)) {
     $pageTitle = APP_NAME;
 }
@@ -17,7 +18,7 @@ $categories = $pdo->query('SELECT * FROM categories ORDER BY sort_order ASC')->f
     <title><?= e($pageTitle) ?> — <?= e(APP_NAME) ?></title>
     <link rel="stylesheet" href="<?= assetUrl('assets/css/main.css') ?>">
 </head>
-<body>
+<body id="top">
 <header>
     <nav class="top-nav">
         <div class="container top-nav__inner">
@@ -60,28 +61,31 @@ $categories = $pdo->query('SELECT * FROM categories ORDER BY sort_order ASC')->f
                     </a>
                 <?php endif; ?>
 
-                <button type="button" class="top-nav__hamburger" id="nav-toggle" aria-label="Menu">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
-                    </svg>
-                </button>
-            </div>
-        </div>
+                <div class="top-nav__menu-wrap">
+                    <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true">
+                    <label for="nav-toggle" class="top-nav__hamburger" aria-label="Menu">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                    </label>
 
-        <div class="mobile-nav" id="mobile-nav">
-            <a href="<?= BASE_URL ?>/">Trang chủ</a>
-            <a href="<?= BASE_URL ?>/shop.php">Cửa hàng</a>
-            <a href="<?= BASE_URL ?>/cart.php">Giỏ hàng</a>
-            <?php if (isLoggedIn()): ?>
-                <a href="<?= BASE_URL ?>/account.php">Tài khoản</a>
-                <?php if (isAdmin()): ?>
-                    <a href="<?= BASE_URL ?>/admin/">Admin</a>
-                <?php endif; ?>
-                <a href="<?= BASE_URL ?>/logout.php">Đăng xuất</a>
-            <?php else: ?>
-                <a href="<?= BASE_URL ?>/login.php">Đăng nhập</a>
-                <a href="<?= BASE_URL ?>/register.php">Đăng ký</a>
-            <?php endif; ?>
+                    <div class="mobile-nav" id="mobile-nav">
+                        <a href="<?= BASE_URL ?>/" class="<?= $isHome ? 'active' : '' ?>">Trang chủ</a>
+                        <a href="<?= BASE_URL ?>/shop.php" class="<?= $isShop ? 'active' : '' ?>">Cửa hàng</a>
+                        <a href="<?= BASE_URL ?>/cart.php">Giỏ hàng</a>
+                        <?php if (isLoggedIn()): ?>
+                            <a href="<?= BASE_URL ?>/account.php" class="<?= $isAccount ? 'active' : '' ?>">Tài khoản</a>
+                            <?php if (isAdmin()): ?>
+                                <a href="<?= BASE_URL ?>/admin/">Admin</a>
+                            <?php endif; ?>
+                            <a href="<?= BASE_URL ?>/logout.php">Đăng xuất</a>
+                        <?php else: ?>
+                            <a href="<?= BASE_URL ?>/login.php">Đăng nhập</a>
+                            <a href="<?= BASE_URL ?>/register.php">Đăng ký</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
         </div>
     </nav>
 
@@ -102,3 +106,8 @@ $categories = $pdo->query('SELECT * FROM categories ORDER BY sort_order ASC')->f
     <?php endif; ?>
 </header>
 <main>
+<?php $flash = getFlash(); if ($flash): ?>
+    <div class="container" style="padding-top: var(--space-4);">
+        <div class="alert alert-<?= $flash['type'] === 'error' ? 'error' : 'success' ?>"><?= e($flash['message']) ?></div>
+    </div>
+<?php endif; ?>

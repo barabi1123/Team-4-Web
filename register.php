@@ -1,5 +1,7 @@
 <?php
+//Trang đăng ký tài khoản khách hàng.
 require_once __DIR__ . '/config/app.php';
+
 
 $pageTitle = 'Đăng ký';
 $error = '';
@@ -32,9 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($check->fetch()) {
                 $error = 'Email đã được sử dụng.';
             } else {
-                $hash = password_hash($password, PASSWORD_DEFAULT);
-                $pdo->prepare('INSERT INTO users (email, password_hash, full_name, role) VALUES (?, ?, ?, ?)')
-                    ->execute([$email, $hash, $fullName, 'customer']);
+                $pdo->prepare('INSERT INTO users (email, password, full_name, role) VALUES (?, ?, ?, ?)')
+                    ->execute([$email, $password, $fullName, 'customer']);
 
                 $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ?');
                 $stmt->execute([$email]);

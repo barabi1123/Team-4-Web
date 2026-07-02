@@ -1,14 +1,14 @@
 :root {
-  /* Primary */
+  /* Màu chính */
   --color-charcoal: #333F48;
   --color-white: #FFFFFF;
 
-  /* Accent */
+  /* Màu nhấn */
   --color-lime: #7FFF00;
   --color-teal: #63B1BC;
   --color-sky-blue: #007AFF;
 
-  /* Neutrals */
+  /* Màu trung tính */
   --color-light-gray: #F4F6F9;
   --color-soft-cream: #FBE9E8;
   --color-pale-blue: #EDF1F5;
@@ -19,16 +19,16 @@
   --color-pale-lavender: #ADBCCD;
   --color-error: #DA291C;
 
-  /* Interactive states */
+  /* Trạng thái tương tác (hover, active) */
   --color-charcoal-hover: #2A3740;
   --color-charcoal-active: #1F272E;
 
-  /* Shadows */
+  /* Đổ bóng */
   --shadow-1: rgba(116, 134, 155, 0.08) 0px 2px 4px 0px;
   --shadow-2: rgba(116, 134, 155, 0.12) 0px 4px 12px 0px;
   --shadow-3: rgba(116, 134, 155, 0.16) 0px 8px 24px 0px;
 
-  /* Typography */
+  /* Kiểu chữ */
   --font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   --font-size-display: 28px;
   --font-size-h2: 20px;
@@ -42,7 +42,7 @@
   --line-height-nav: 20px;
   --line-height-caption: 18px;
 
-  /* Spacing */
+  /* Khoảng cách */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -55,19 +55,19 @@
   --space-10: 112px;
   --space-11: 152px;
 
-  /* Layout */
+  /* Bố cục */
   --container-max: 1200px;
   --nav-height: 64px;
   --category-bar-height: 56px;
   --gutter: 24px;
 
-  /* Border radius */
+  /* Bo góc */
   --radius-sm: 2px;
   --radius-md: 4px;
   --radius-pill: 64px;
   --radius-circle: 100%;
 
-  /* Breakpoints (for reference in media queries) */
+  /* Điểm ngắt responsive (để media query tham chiếu) */
   --bp-tablet: 600px;
   --bp-desktop: 1000px;
   --bp-wide: 1400px;

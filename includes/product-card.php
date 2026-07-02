@@ -1,6 +1,8 @@
 <?php
+// Component tái sử dụng: thẻ sản phẩm trên trang chủ / cửa hàng.
 
 function renderProductCard(array $product): void
+
 {
     $url = BASE_URL . '/product.php?slug=' . urlencode($product['slug']);
     $img = productImageUrl($product['image']);

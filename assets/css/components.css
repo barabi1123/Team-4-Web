@@ -430,6 +430,10 @@
   border-radius: var(--radius-md);
 }
 
+.qty-control form {
+  display: contents;
+}
+
 .qty-control button {
   width: 36px;
   height: 36px;
@@ -452,4 +456,18 @@
   border-right: 1px solid var(--color-border-gray);
   text-align: center;
   font-weight: 600;
+}
+
+.cart-qty-update {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: var(--color-off-white);
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--color-charcoal);
+}
+
+.cart-qty-update:hover {
+  background: var(--color-light-gray);
 }

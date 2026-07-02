@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $product_id = (int) ($_POST['product_id'] ?? 0);
+$size = normalizeCartSize($_POST['size'] ?? null);
 
 if (!$product_id) {
     echo json_encode(['success' => false, 'message' => 'Sản phẩm không hợp lệ']);

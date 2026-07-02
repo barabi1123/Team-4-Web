@@ -1,4 +1,8 @@
 <?php
+/**
+ * Chi tiết sản phẩm — truy vấn theo slug URL.
+ * Kỹ thuật: Prepared statement, form POST thêm giỏ, HTTP 404 khi không tìm thấy.
+ */
 require_once __DIR__ . '/config/app.php';
 
 $slug = $_GET['slug'] ?? '';
@@ -27,6 +31,8 @@ if (!$product) {
 $pageTitle = $product['name'];
 $hasSale = hasDiscount($product);
 $inStock = $product['stock'] > 0;
+$productSizes = parseProductSizes($product['sizes'] ?? '');
+$hasSizes = !empty($productSizes);
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -64,17 +70,33 @@ include __DIR__ . '/includes/header.php';
                 </p>
 
                 <?php if ($inStock): ?>
-                <div class="product-detail__actions">
-                    <div class="qty-control">
-                        <button type="button" id="qty-minus" aria-label="Giảm">−</button>
-                        <input type="number" id="qty-input" value="1" min="1" max="<?= (int) $product['stock'] ?>" aria-label="Số lượng">
-                        <button type="button" id="qty-plus" aria-label="Tăng">+</button>
+                <?php if ($hasSizes): ?>
+                <div class="product-detail__sizes">
+                    <span class="form-label">Chọn size</span>
+                    <div class="size-options" id="size-options">
+                        <?php foreach ($productSizes as $index => $sizeOption): ?>
+                            <?php $isWideSize = mb_strlen($sizeOption) > 3; ?>
+                            <label class="size-option">
+                                <input type="radio" name="size" form="add-to-cart-form" value="<?= e($sizeOption) ?>" <?= $index === 0 ? 'checked' : '' ?>>
+                                <span class="<?= $isWideSize ? 'size-option--wide' : '' ?>"><?= e($sizeOption) ?></span>
+                            </label>
+                        <?php endforeach; ?>
                     </div>
-                    <button type="button" class="btn btn-primary" id="add-to-cart"
-                            data-product-id="<?= (int) $product['id'] ?>">
-                        Thêm vào giỏ
-                    </button>
                 </div>
+                <?php endif; ?>
+                <form method="POST" action="<?= BASE_URL ?>/cart-action.php" class="product-detail__actions" id="add-to-cart-form">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="action" value="add">
+                    <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
+                    <input type="hidden" name="redirect" value="<?= e($_SERVER['REQUEST_URI']) ?>">
+                    <?php if (!$hasSizes): ?>
+                        <input type="hidden" name="size" value="">
+                    <?php endif; ?>
+                    <div class="qty-control">
+                        <input type="number" name="quantity" value="1" min="1" max="<?= (int) $product['stock'] ?>" aria-label="Số lượng" class="cart-qty-input">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Thêm vào giỏ</button>
+                </form>
                 <?php else: ?>
                     <button type="button" class="btn btn-primary" disabled>Hết hàng</button>
                 <?php endif; ?>
@@ -86,22 +108,5 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 </section>
-
-<?php if ($inStock): ?>
-<script>
-document.getElementById('qty-minus')?.addEventListener('click', () => {
-    const input = document.getElementById('qty-input');
-    input.value = Math.max(1, parseInt(input.value) - 1);
-});
-document.getElementById('qty-plus')?.addEventListener('click', () => {
-    const input = document.getElementById('qty-input');
-    input.value = Math.min(<?= (int) $product['stock'] ?>, parseInt(input.value) + 1);
-});
-document.getElementById('add-to-cart')?.addEventListener('click', () => {
-    const qty = parseInt(document.getElementById('qty-input').value) || 1;
-    addToCart(<?= (int) $product['id'] ?>, qty);
-});
-</script>
-<?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

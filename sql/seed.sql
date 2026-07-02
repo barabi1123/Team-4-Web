@@ -1,8 +1,9 @@
 USE nhom4_premium;
 
-INSERT INTO users (email, password_hash, full_name, role) VALUES
-('admin@nhom4.vn', '$2y$10$f9SRq37jbScBeyqVKXFQc.QSQC/TH7ofbHhUkxNJIkH12alqnEJ/m', 'Quản trị viên', 'admin'),
-('customer@nhom4.vn', '$2y$10$J.Ev3lgAU9WlKGslr88BqOg.2DigJTcn9DWm7Mmd8iG00ut4e9jw6', 'Nguyễn Văn A', 'customer');
+-- Dữ liệu mẫu: mật khẩu lưu dạng plain text (admin123 / customer123)
+INSERT INTO users (email, password, full_name, role) VALUES
+('admin@nhom4.vn', 'admin123', 'Quản trị viên', 'admin'),
+('customer@nhom4.vn', 'customer123', 'Nguyễn Văn A', 'customer');
 
 INSERT INTO categories (name, slug, sort_order) VALUES
 ('Áo', 'ao', 1),
